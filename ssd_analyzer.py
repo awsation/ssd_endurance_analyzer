@@ -131,7 +131,10 @@ def _determine_lba_sizes(args, snapshot2):
         )
     flash_lba = args.flash_lba_size
     if flash_lba is None:
-        flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
+        if isinstance(snapshot2.nand_writes_lba_size_kb, (int, float)):
+            flash_lba = float(snapshot2.nand_writes_lba_size_kb)
+        else:
+            flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
     return host_lba, flash_lba
 
 
@@ -174,7 +177,9 @@ def main():
             snapshot1_data_units_written=snapshot1.data_units_written,
             snapshot2_data_units_written=snapshot2.data_units_written,
             snapshot1_timestamp=snapshot1.timestamp,
-            snapshot2_timestamp=snapshot2.timestamp
+            snapshot2_timestamp=snapshot2.timestamp,
+            snapshot1_nand_writes=snapshot1.nand_writes,
+            snapshot2_nand_writes=snapshot2.nand_writes,
         )
 
         # Generate report

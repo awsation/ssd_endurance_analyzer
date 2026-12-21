@@ -46,10 +46,15 @@ def test_rotate_reports_more_than_keep(tmp_path):
 
 @patch("subprocess.run")
 def test_run_smartctl_success(mock_run):
-    """run_smartctl should return stdout on success."""
+    """run_smartctl should invoke smartctl -j -a and return stdout on success."""
     mock_run.return_value = MagicMock(stdout="output", stderr="")
     assert run_smartctl("/dev/test") == "output"
-    mock_run.assert_called_once()
+    mock_run.assert_called_once_with(
+        ['smartctl', '-j', '-a', '/dev/test'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
 
 
 @patch("subprocess.run")
