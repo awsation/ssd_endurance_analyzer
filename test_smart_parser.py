@@ -440,3 +440,90 @@ class TestValidateSnapshots:
         s2 = self._snap(ts=datetime(2026, 1, 30), units=200)
         with pytest.raises(ValueError, match="timestamps"):
             SmartParser.validate_snapshots(s1, s2)
+
+
+# ===========================================================================
+# smartctl -j JSON and vendor NAND writes tests
+# ===========================================================================
+
+class TestSmartParserJSON:
+    """Tests for smartctl -j JSON parsing and vendor NAND writes."""
+
+    def test_parse_nvme_json(self):
+        """Parse NVMe smartctl -j JSON payload."""
+        payload = """\
+{
+  "device": {"protocol": "NVMe"},
+  "model_name": "Samsung SSD 980 PRO 1TB",
+  "serial_number": "S5GXNX0N123456",
+  "user_capacity": {"bytes": 1000204886016},
+  "local_time": {"time_t": 1767225600},
+  "nvme_smart_health_information_log": {
+    "data_units_written": 1000000,
+    "data_units_read": 2000000,
+    "power_on_hours": 500,
+    "percentage_used": 2,
+    "available_spare": 100,
+    "nand_writes": 1500000
+  }
+}"""
+        data = SmartParser.parse_text(payload)
+        assert data.is_nvme is True
+        assert data.model == "Samsung SSD 980 PRO 1TB"
+        assert data.serial == "S5GXNX0N123456"
+        assert data.capacity_bytes == 1000204886016
+        assert data.data_units_written == 1000000
+        assert data.data_units_read == 2000000
+        assert data.power_on_hours == 500
+        assert data.percentage_used == 2
+        assert data.available_spare == 100
+        assert data.nand_writes == 1500000
+        assert data.timestamp is not None
+
+    def test_parse_sata_json_with_nand_writes_1gib(self):
+        """Parse SATA smartctl -j JSON with attr 249 NAND_Writes_1GiB."""
+        payload = """\
+{
+  "device": {"protocol": "ATA"},
+  "model_name": "Crucial MX500 500GB",
+  "serial_number": "2105E5001234",
+  "user_capacity": {"bytes": 500107862016},
+  "local_time": {"time_t": 1767225600},
+  "ata_smart_attributes": {
+    "table": [
+      {"id": 9, "name": "Power_On_Hours", "raw": {"value": 1200}},
+      {"id": 241, "name": "Total_LBAs_Written", "raw": {"value": 4000000000}},
+      {"id": 249, "name": "NAND_Writes_1GiB", "raw": {"value": 3000}}
+    ]
+  }
+}"""
+        data = SmartParser.parse_text(payload)
+        assert data.is_nvme is False
+        assert data.data_units_written == 4000000000
+        assert data.power_on_hours == 1200
+        assert data.nand_writes == 3000
+        assert data.nand_writes_lba_size_kb == pytest.approx(
+            (1024 ** 3) / 1000.0
+        )
+
+    def test_invalid_json_raises_value_error(self):
+        """Malformed JSON input raises ValueError."""
+        with pytest.raises(ValueError, match="Invalid smartctl JSON"):
+            SmartParser.parse_text("{invalid json")
+
+    def test_parse_sata_text_nand_writes_1gib(self):
+        """Plain-text SATA SMART attr 249 is extracted."""
+        content = """\
+Device Model: Crucial MX500
+Serial Number: SN123
+Local Time is: Mon Jan 01 10:00:00 2026
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  9 Power_On_Hours          0x0032   100   100   000    Old_age   Always       -       1200
+241 Total_LBAs_Written      0x0032   100   100   000    Old_age   Always       -       4000000000
+249 NAND_Writes_1GiB        0x0032   100   100   000    Old_age   Always       -       3000
+"""
+        data = SmartParser.parse_text(content)
+        assert data.nand_writes == 3000
+        assert data.nand_writes_lba_size_kb == pytest.approx(
+            (1024 ** 3) / 1000.0
+        )
