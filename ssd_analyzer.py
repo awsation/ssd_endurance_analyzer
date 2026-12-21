@@ -11,7 +11,12 @@ import sys
 from pathlib import Path
 
 from smart_parser import SmartParser
-from endurance_calculator import EnduranceCalculator
+from endurance_calculator import (
+    EnduranceCalculator,
+    BYTES_PER_GB,
+    NVME_HOST_LBA_SIZE_KB,
+    SATA_HOST_LBA_SIZE_KB,
+)
 from formatters import format_analysis_report
 
 
@@ -58,20 +63,6 @@ smartctl output
     )
 
     parser.add_argument(
-        '--host-lba-size',
-        required=True,
-        type=float,
-        help='Host LBA size in KB per data unit count (e.g., 0.5)'
-    )
-
-    parser.add_argument(
-        '--flash-lba-size',
-        required=True,
-        type=float,
-        help='Flash LBA size in KB per write unit count (e.g., 32)'
-    )
-
-    parser.add_argument(
         '--rated-pe-cycles',
         required=True,
         type=int,
@@ -82,6 +73,24 @@ smartctl output
     )
 
     # Optional arguments
+    parser.add_argument(
+        '--host-lba-size',
+        type=float,
+        help=(
+            'Host LBA size in KB per data unit count '
+            '(default: 512.0 for NVMe, 0.512 for SATA)'
+        )
+    )
+
+    parser.add_argument(
+        '--flash-lba-size',
+        type=float,
+        help=(
+            'Flash LBA size in KB per write unit count '
+            '(default: 512.0 for NVMe, 32.0 for SATA)'
+        )
+    )
+
     parser.add_argument(
         '--capacity',
         type=float,
@@ -98,11 +107,11 @@ smartctl output
 
 
 def _determine_capacity(args, snapshot2):
-    """Determine drive capacity from args or auto-detect."""
+    """Determine drive capacity in SI GB from args or auto-detect."""
     if args.capacity:
         return args.capacity
     if snapshot2.capacity_bytes:
-        return snapshot2.capacity_bytes / (1024 ** 3)
+        return snapshot2.capacity_bytes / BYTES_PER_GB
 
     print(
         "Error: Could not auto-detect capacity. "
@@ -110,6 +119,20 @@ def _determine_capacity(args, snapshot2):
         file=sys.stderr
     )
     sys.exit(1)
+
+
+def _determine_lba_sizes(args, snapshot2):
+    """Resolve host and flash LBA sizes in SI KB."""
+    host_lba = args.host_lba_size
+    if host_lba is None:
+        host_lba = (
+            NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme
+            else SATA_HOST_LBA_SIZE_KB
+        )
+    flash_lba = args.flash_lba_size
+    if flash_lba is None:
+        flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
+    return host_lba, flash_lba
 
 
 def main():
@@ -127,8 +150,9 @@ def main():
         # Validate snapshots
         parser.validate_snapshots(snapshot1, snapshot2)
 
-        # Determine capacity
+        # Determine capacity and LBA sizes
         capacity_gb = _determine_capacity(args, snapshot2)
+        host_lba_kb, flash_lba_kb = _determine_lba_sizes(args, snapshot2)
         print(
             f"Drive capacity: {capacity_gb:.2f} GB",
             file=sys.stderr
@@ -136,8 +160,8 @@ def main():
 
         # Create calculator
         calculator = EnduranceCalculator(
-            host_lba_size_kb=args.host_lba_size,
-            flash_lba_size_kb=args.flash_lba_size,
+            host_lba_size_kb=host_lba_kb,
+            flash_lba_size_kb=flash_lba_kb,
             rated_pe_cycles=args.rated_pe_cycles,
             capacity_gb=capacity_gb
         )
@@ -159,8 +183,8 @@ def main():
             snapshot1=snapshot1,
             snapshot2=snapshot2,
             metrics=metrics,
-            host_lba_size_kb=args.host_lba_size,
-            flash_lba_size_kb=args.flash_lba_size,
+            host_lba_size_kb=host_lba_kb,
+            flash_lba_size_kb=flash_lba_kb,
             rated_pe_cycles=args.rated_pe_cycles,
             capacity_gb=capacity_gb
         )

@@ -319,9 +319,9 @@ def _add_methodology(lines: List[str],
     lines.append("CALCULATION METHODOLOGY")
     lines.append("-" * 80)
 
-    flash_tb = metrics.flash_writes_delta / (1024**4)
-    host_tb = metrics.host_writes_delta / (1024**4)
-    flash_gb = metrics.total_flash_writes_tb * 1024
+    flash_tb = metrics.flash_writes_delta / (1000**4)
+    host_tb = metrics.host_writes_delta / (1000**4)
+    flash_gb = metrics.total_flash_writes_tb * 1000
     daily_flash = metrics.daily_write_rate_gb * metrics.waf
 
     lines.append("• WAF = Flash Writes / Host Writes")

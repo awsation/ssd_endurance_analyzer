@@ -103,7 +103,7 @@ class TestDetermineCapacity:
 
         snap = SmartData(capacity_bytes=500_107_862_016)
         result = _determine_capacity(FakeArgs(), snap)
-        expected = 500_107_862_016 / (1024 ** 3)
+        expected = 500_107_862_016 / (1000 ** 3)
         assert result == pytest.approx(expected, rel=0.001)
 
     def test_neither_exits(self):
@@ -195,16 +195,15 @@ class TestMainIntegration:
 
     def test_main_auto_detect_capacity(self, monkeypatch, capsys,
                                        sample_files_exist):
-        """main() auto-detects capacity when --capacity omitted."""
+        """main() auto-detects capacity and LBA sizes when omitted."""
         f1, f2 = sample_files_exist
         monkeypatch.setattr(sys, 'argv', [
             'ssd_analyzer.py',
             '--snapshot1', f1,
             '--snapshot2', f2,
-            '--host-lba-size', '0.5',
-            '--flash-lba-size', '32',
             '--rated-pe-cycles', '3000',
         ])
         main()
         captured = capsys.readouterr()
         assert "SSD ENDURANCE ANALYSIS REPORT" in captured.out
+        assert "512.0 KB per count" in captured.out

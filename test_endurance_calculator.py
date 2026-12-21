@@ -99,8 +99,8 @@ class TestEnduranceCalculatorBasic:
             snapshot1_timestamp=ts1,
             snapshot2_timestamp=ts2,
         )
-        # delta = 2,500,000 units * 0.5 KB * 1024 bytes = 1,280,000,000
-        expected_delta = 2_500_000 * 0.5 * 1024
+        # delta = 2,500,000 units * 0.5 KB * 1000 bytes = 1,250,000,000
+        expected_delta = 2_500_000 * 0.5 * 1000
         assert m.host_writes_delta == pytest.approx(expected_delta)
 
     def test_daily_write_rate(self):
@@ -114,8 +114,8 @@ class TestEnduranceCalculatorBasic:
             snapshot1_timestamp=ts1,
             snapshot2_timestamp=ts2,
         )
-        delta_bytes = 2_500_000 * 0.5 * 1024
-        expected_gb_per_day = (delta_bytes / (1024**3)) / 30.0
+        delta_bytes = 2_500_000 * 0.5 * 1000
+        expected_gb_per_day = (delta_bytes / (1000**3)) / 30.0
         assert m.daily_write_rate_gb == pytest.approx(
             expected_gb_per_day, rel=0.01
         )
@@ -146,9 +146,31 @@ class TestEnduranceCalculatorBasic:
             snapshot1_timestamp=ts1,
             snapshot2_timestamp=ts2,
         )
-        expected_tb = (52_500_000 * 0.5 * 1024) / (1024**4)
+        expected_tb = (52_500_000 * 0.5 * 1000) / (1000**4)
         assert m.total_host_writes_tb == pytest.approx(
             expected_tb, rel=0.001
+        )
+
+    def test_nvme_standard_512kb_units(self):
+        """NVMe Data Units Written (512 KB SI = 512,000 B) matches spec."""
+        calc = _make_calculator(
+            host_lba_size_kb=512.0,
+            flash_lba_size_kb=512.0,
+            capacity_gb=500.0,
+        )
+        ts1 = datetime(2026, 1, 1)
+        ts2 = datetime(2026, 1, 31)
+        m = calc.calculate(
+            snapshot1_data_units_written=50_000_000,
+            snapshot2_data_units_written=52_500_000,
+            snapshot1_timestamp=ts1,
+            snapshot2_timestamp=ts2,
+        )
+        # 52,500,000 * 512,000 B = 26.88 TB (SI)
+        assert m.total_host_writes_tb == pytest.approx(26.88, rel=0.001)
+        # delta = 2,500,000 * 512,000 B = 1,280 GB / 30 days = 42.6667 GB/day
+        assert m.daily_write_rate_gb == pytest.approx(
+            1280.0 / 30.0, rel=0.001
         )
 
 
@@ -182,10 +204,34 @@ class TestEnduranceCalculatorWAF:
             snapshot1_nand_writes=100_000,
             snapshot2_nand_writes=200_000,
         )
-        # host delta = 1,000,000 * 0.5 KB * 1024 = 512,000,000 bytes
-        # flash delta = 100,000 * 32 KB * 1024 = 3,276,800,000 bytes
-        # WAF = 3,276,800,000 / 512,000,000 = 6.4
+        # host delta = 1,000,000 * 0.5 KB * 1000 = 500,000,000 bytes
+        # flash delta = 100,000 * 32 KB * 1000 = 3,200,000,000 bytes
+        # WAF = 3,200,000,000 / 500,000,000 = 6.4
         assert m.waf == pytest.approx(6.4, rel=0.01)
+
+    def test_pe_cycles_uses_lifetime_nand_not_interval_waf(self):
+        """P/E cycles consumed uses lifetime NAND writes, not interval WAF."""
+        calc = _make_calculator(
+            host_lba_size_kb=512.0,
+            flash_lba_size_kb=512.0,
+            capacity_gb=500.0,
+        )
+        ts1 = datetime(2026, 1, 1)
+        ts2 = datetime(2026, 1, 31)
+        # Lifetime host writes = 1,000,000 units (512 GB)
+        # Lifetime NAND writes = 1,500,000 units (768 GB -> 1.536 P/E cycles)
+        # Interval: +100,000 host, +300,000 NAND -> interval WAF = 3.0
+        m = calc.calculate(
+            snapshot1_data_units_written=900_000,
+            snapshot2_data_units_written=1_000_000,
+            snapshot1_timestamp=ts1,
+            snapshot2_timestamp=ts2,
+            snapshot1_nand_writes=1_200_000,
+            snapshot2_nand_writes=1_500_000,
+        )
+        assert m.waf == pytest.approx(3.0, rel=0.001)
+        expected_pe = (1_500_000 * 512_000) / (500.0 * 1_000_000_000)
+        assert m.pe_cycles_consumed == pytest.approx(expected_pe, rel=0.001)
 
     def test_waf_zero_host_writes(self):
         """WAF defaults to 1.0 when host writes delta is zero."""

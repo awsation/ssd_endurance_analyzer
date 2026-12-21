@@ -14,7 +14,12 @@ import shutil
 from pathlib import Path
 
 from smart_parser import SmartParser
-from endurance_calculator import EnduranceCalculator
+from endurance_calculator import (
+    EnduranceCalculator,
+    BYTES_PER_GB,
+    NVME_HOST_LBA_SIZE_KB,
+    SATA_HOST_LBA_SIZE_KB,
+)
 from formatters import format_analysis_report
 
 
@@ -70,12 +75,12 @@ def _parse_args():
         help="Device to analyze (e.g., /dev/nvme0n1)"
     )
     parser.add_argument(
-        '--host-lba-size', required=True, type=float,
-        help='Host LBA size in KB'
+        '--host-lba-size', type=float,
+        help='Host LBA size in KB (default: 512.0 for NVMe, 0.512 for SATA)'
     )
     parser.add_argument(
-        '--flash-lba-size', required=True, type=float,
-        help='Flash LBA size in KB'
+        '--flash-lba-size', type=float,
+        help='Flash LBA size in KB (default: 512.0 for NVMe, 32.0 for SATA)'
     )
     parser.add_argument(
         '--rated-pe-cycles', required=True, type=int,
@@ -99,11 +104,11 @@ def _parse_args():
 
 
 def _resolve_capacity(args, snapshot2):
-    """Resolve drive capacity from CLI arg or auto-detect from snapshot."""
+    """Resolve drive capacity in SI GB from CLI arg or auto-detect."""
     if args.capacity:
         return args.capacity
     if snapshot2.capacity_bytes:
-        return snapshot2.capacity_bytes / (1024 ** 3)
+        return snapshot2.capacity_bytes / BYTES_PER_GB
     print(
         "Error: Could not auto-detect capacity. Please specify --capacity",
         file=sys.stderr
@@ -111,11 +116,26 @@ def _resolve_capacity(args, snapshot2):
     return None
 
 
+def _resolve_lba_sizes(args, snapshot2):
+    """Resolve host and flash LBA sizes in SI KB."""
+    host_lba = args.host_lba_size
+    if host_lba is None:
+        host_lba = (
+            NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme
+            else SATA_HOST_LBA_SIZE_KB
+        )
+    flash_lba = args.flash_lba_size
+    if flash_lba is None:
+        flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
+    return host_lba, flash_lba
+
+
 def _generate_report(args, snapshot1, snapshot2, capacity_gb):
     """Calculate metrics and return the formatted report string."""
+    host_lba_kb, flash_lba_kb = _resolve_lba_sizes(args, snapshot2)
     calculator = EnduranceCalculator(
-        host_lba_size_kb=args.host_lba_size,
-        flash_lba_size_kb=args.flash_lba_size,
+        host_lba_size_kb=host_lba_kb,
+        flash_lba_size_kb=flash_lba_kb,
         rated_pe_cycles=args.rated_pe_cycles,
         capacity_gb=capacity_gb
     )
@@ -131,8 +151,8 @@ def _generate_report(args, snapshot1, snapshot2, capacity_gb):
         snapshot1=snapshot1,
         snapshot2=snapshot2,
         metrics=metrics,
-        host_lba_size_kb=args.host_lba_size,
-        flash_lba_size_kb=args.flash_lba_size,
+        host_lba_size_kb=host_lba_kb,
+        flash_lba_size_kb=flash_lba_kb,
         rated_pe_cycles=args.rated_pe_cycles,
         capacity_gb=capacity_gb
     )
