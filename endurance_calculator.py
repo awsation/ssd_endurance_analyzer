@@ -9,6 +9,13 @@ from typing import Optional
 from datetime import datetime
 from dataclasses import dataclass, field
 
+# JEDEC / SI unit constants
+BYTES_PER_KB = 1000
+BYTES_PER_GB = 1000 ** 3
+BYTES_PER_TB = 1000 ** 4
+NVME_HOST_LBA_SIZE_KB = 512.0   # 1 NVMe Data Unit = 1,000 * 512 B = 512,000 B
+SATA_HOST_LBA_SIZE_KB = 0.512   # 1 SATA LBA = 512 B
+
 
 @dataclass
 class EnduranceMetrics:  # pylint: disable=too-many-instance-attributes
@@ -60,7 +67,7 @@ class _DriveParams:  # pylint: disable=too-few-public-methods
     capacity_bytes: float = field(init=False)
 
     def __post_init__(self):
-        self.capacity_bytes = self.capacity_gb * (1024 ** 3)
+        self.capacity_bytes = self.capacity_gb * BYTES_PER_GB
 
 
 class EnduranceCalculator:  # pylint: disable=too-few-public-methods
@@ -113,6 +120,12 @@ class EnduranceCalculator:  # pylint: disable=too-few-public-methods
         metrics = EnduranceMetrics()
         p = self._params
 
+        # Validate timestamps
+        if snapshot1_timestamp is None or snapshot2_timestamp is None:
+            raise ValueError(
+                "Both snapshots must have valid timestamps"
+            )
+
         # Calculate time delta
         time_delta = snapshot2_timestamp - snapshot1_timestamp
         metrics.time_delta_days = time_delta.total_seconds() / 86400.0
@@ -125,19 +138,17 @@ class EnduranceCalculator:  # pylint: disable=too-few-public-methods
             snapshot2_data_units_written - snapshot1_data_units_written
         )
         metrics.host_writes_delta = (
-            host_units_delta * p.host_lba_size_kb * 1024
+            host_units_delta * p.host_lba_size_kb * BYTES_PER_KB
         )
 
         # Calculate total host writes
         total_host_bytes = (
-            snapshot2_data_units_written * p.host_lba_size_kb * 1024
+            snapshot2_data_units_written * p.host_lba_size_kb * BYTES_PER_KB
         )
-        metrics.total_host_writes_tb = total_host_bytes / (1024 ** 4)
+        metrics.total_host_writes_tb = total_host_bytes / BYTES_PER_TB
 
         # Calculate daily write rate
-        daily_host_gb = (
-            metrics.host_writes_delta / (1024 ** 3)
-        )
+        daily_host_gb = metrics.host_writes_delta / BYTES_PER_GB
         metrics.daily_write_rate_gb = (
             daily_host_gb / metrics.time_delta_days
         )
@@ -145,16 +156,13 @@ class EnduranceCalculator:  # pylint: disable=too-few-public-methods
         # Calculate DWPD (Drive Writes Per Day)
         metrics.dwpd = metrics.daily_write_rate_gb / p.capacity_gb
 
-        # Calculate WAF
+        # Calculate WAF (interval) and total flash writes (lifetime)
         self._calculate_waf(
             metrics, snapshot1_nand_writes, snapshot2_nand_writes
         )
 
-        # Calculate P/E cycles consumed
-        total_flash_bytes = (
-            snapshot2_data_units_written
-            * p.host_lba_size_kb * 1024 * metrics.waf
-        )
+        # Calculate P/E cycles consumed from lifetime flash writes
+        total_flash_bytes = metrics.total_flash_writes_tb * BYTES_PER_TB
         metrics.pe_cycles_consumed = total_flash_bytes / p.capacity_bytes
 
         # Calculate wear percentage
@@ -178,10 +186,11 @@ class EnduranceCalculator:  # pylint: disable=too-few-public-methods
         if snap1_nand is not None and snap2_nand is not None:
             flash_delta = snap2_nand - snap1_nand
             metrics.flash_writes_delta = (
-                flash_delta * p.flash_lba_size_kb * 1024
+                flash_delta * p.flash_lba_size_kb * BYTES_PER_KB
             )
             metrics.total_flash_writes_tb = (
-                (snap2_nand * p.flash_lba_size_kb * 1024) / (1024 ** 4)
+                (snap2_nand * p.flash_lba_size_kb * BYTES_PER_KB)
+                / BYTES_PER_TB
             )
             if metrics.host_writes_delta > 0:
                 metrics.waf = (
@@ -209,7 +218,7 @@ class EnduranceCalculator:  # pylint: disable=too-few-public-methods
         if remaining_pe > 0 and metrics.daily_write_rate_gb > 0:
             remaining_bytes = remaining_pe * p.capacity_bytes
             daily_flash_bytes = (
-                metrics.daily_write_rate_gb * (1024 ** 3) * metrics.waf
+                metrics.daily_write_rate_gb * BYTES_PER_GB * metrics.waf
             )
             if daily_flash_bytes > 0:
                 metrics.estimated_remaining_days = (

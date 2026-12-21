@@ -110,10 +110,13 @@ class SmartParser:
                     f"{snapshot1.serial} vs {snapshot2.serial}")
 
         # Check timestamp order
-        if snapshot1.timestamp and snapshot2.timestamp:
-            if snapshot1.timestamp >= snapshot2.timestamp:
-                raise ValueError(
-                    "Snapshot 1 must be earlier than snapshot 2")
+        if snapshot1.timestamp is None or snapshot2.timestamp is None:
+            raise ValueError(
+                "Both snapshots must have valid timestamps"
+            )
+        if snapshot1.timestamp >= snapshot2.timestamp:
+            raise ValueError(
+                "Snapshot 1 must be earlier than snapshot 2")
 
         # Check data units written - should be monotonically increasing
         if snapshot2.data_units_written < snapshot1.data_units_written:

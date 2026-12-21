@@ -434,8 +434,9 @@ class TestValidateSnapshots:
                         units=200)
         SmartParser.validate_snapshots(s1, s2)  # no exception
 
-    def test_none_timestamp_allowed(self):
-        """None timestamps skip timestamp check."""
+    def test_none_timestamp_rejected(self):
+        """Missing timestamp raises ValueError."""
         s1 = self._snap(ts=None, units=100)
-        s2 = self._snap(ts=None, units=200)
-        SmartParser.validate_snapshots(s1, s2)  # no exception
+        s2 = self._snap(ts=datetime(2026, 1, 30), units=200)
+        with pytest.raises(ValueError, match="timestamps"):
+            SmartParser.validate_snapshots(s1, s2)
