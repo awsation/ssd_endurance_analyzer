@@ -4,13 +4,13 @@ After=network.target
 
 [Service]
 Type=oneshot
-# Adjust the ExecStart arguments to match your configuration. Keep the --device,
-# --host-lba-size, --flash-lba-size, and --rated-pe-cycles.
-ExecStart=/usr/local/bin/ssd_analyzer_daemon.py --device /dev/nvme0n1 --host-lba-size 0.5 --flash-lba-size 32 --rated-pe-cycles 3000 --capacity 512
-Restart=on-failure
-RestartSec=60
+# Adjust --device and --rated-pe-cycles to match your drive.
+# LBA sizes and capacity are auto-detected for NVMe and SATA drives.
+ExecStart=/usr/local/bin/ssd-analyzer-daemon --device /dev/nvme0n1 --rated-pe-cycles 3000
 User=root
 Group=root
+StateDirectory=ssd-analyzer
+LogsDirectory=ssd-analyzer
 
 # Security constraints
 ProtectSystem=full

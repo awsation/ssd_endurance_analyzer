@@ -13,7 +13,10 @@ import sys
 import shutil
 from pathlib import Path
 
-from analyzer_core import AnalysisOptions, analyze_snapshot_files
+from ssd_endurance_analyzer.analyzer_core import (
+    AnalysisOptions,
+    analyze_snapshot_files,
+)
 
 
 def run_smartctl(device: str) -> str:

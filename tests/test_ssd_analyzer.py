@@ -8,8 +8,12 @@ import tempfile
 
 import pytest
 
-from smart_parser import SmartData
-from ssd_analyzer import parse_arguments, _determine_capacity, main
+from ssd_endurance_analyzer.smart_parser import SmartData
+from ssd_endurance_analyzer.ssd_analyzer import (
+    parse_arguments,
+    _determine_capacity,
+    main,
+)
 
 
 # ===========================================================================
@@ -123,7 +127,9 @@ class TestDetermineCapacity:
 # main() integration tests
 # ===========================================================================
 
-SAMPLE_DIR = os.path.join(os.path.dirname(__file__), "samples")
+SAMPLE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "samples"
+)
 
 
 class TestMainIntegration:

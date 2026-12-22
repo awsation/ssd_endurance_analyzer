@@ -4,9 +4,9 @@
 import json
 from datetime import datetime
 
-from smart_parser import SmartData
-from endurance_calculator import EnduranceMetrics
-from formatters import (
+from ssd_endurance_analyzer.smart_parser import SmartData
+from ssd_endurance_analyzer.endurance_calculator import EnduranceMetrics
+from ssd_endurance_analyzer.formatters import (
     format_bytes,
     create_ascii_table,
     format_analysis_report,

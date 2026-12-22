@@ -7,7 +7,11 @@ import time
 from unittest.mock import patch, MagicMock
 
 import pytest
-from ssd_analyzer_daemon import rotate_reports, run_smartctl, main
+from ssd_endurance_analyzer.ssd_analyzer_daemon import (
+    rotate_reports,
+    run_smartctl,
+    main,
+)
 
 _DAEMON_ARGV = [
     "ssd_analyzer_daemon.py",
@@ -78,11 +82,15 @@ def test_run_smartctl_file_not_found(mock_run, capsys):
 
 
 @patch("sys.argv", _DAEMON_ARGV)
-@patch("ssd_analyzer_daemon.run_smartctl", return_value="fake smart data")
-@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.run_smartctl",
+       return_value="fake smart data")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.analyze_snapshot_files")
 def test_main_first_run(_mock_analyze, _mock_run_smartctl, tmp_path):
     """On first run (no state file), the daemon saves a baseline and exits 0."""
-    with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
+    with patch(
+        "ssd_endurance_analyzer.ssd_analyzer_daemon"
+        ".argparse.ArgumentParser.parse_args"
+    ) as mock_args:
         args = MagicMock()
         args.device = "/dev/nvme0n1"
         args.host_lba_size = 0.5
@@ -104,11 +112,15 @@ def test_main_first_run(_mock_analyze, _mock_run_smartctl, tmp_path):
 
 
 @patch("sys.argv", _DAEMON_ARGV)
-@patch("ssd_analyzer_daemon.run_smartctl", return_value="new smart data")
-@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.run_smartctl",
+       return_value="new smart data")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.analyze_snapshot_files")
 def test_main_second_run(mock_analyze, _mock_run_smartctl, tmp_path):
     """On second run, the daemon writes a report and updates the state file."""
-    with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
+    with patch(
+        "ssd_endurance_analyzer.ssd_analyzer_daemon"
+        ".argparse.ArgumentParser.parse_args"
+    ) as mock_args:
         args = MagicMock()
         args.device = "/dev/nvme0n1"
         args.host_lba_size = 0.5
@@ -140,11 +152,15 @@ def test_main_second_run(mock_analyze, _mock_run_smartctl, tmp_path):
 
 
 @patch("sys.argv", _DAEMON_ARGV)
-@patch("ssd_analyzer_daemon.run_smartctl", return_value="new smart data")
-@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.run_smartctl",
+       return_value="new smart data")
+@patch("ssd_endurance_analyzer.ssd_analyzer_daemon.analyze_snapshot_files")
 def test_main_second_run_json(mock_analyze, _mock_run_smartctl, tmp_path):
     """When --format json is set, the daemon writes a .json report."""
-    with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
+    with patch(
+        "ssd_endurance_analyzer.ssd_analyzer_daemon"
+        ".argparse.ArgumentParser.parse_args"
+    ) as mock_args:
         args = MagicMock()
         args.device = "/dev/nvme0n1"
         args.host_lba_size = None

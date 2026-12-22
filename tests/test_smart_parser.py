@@ -8,7 +8,7 @@ from datetime import datetime
 
 import pytest
 
-from smart_parser import SmartData, SmartParser
+from ssd_endurance_analyzer.smart_parser import SmartData, SmartParser
 
 
 # ---------------------------------------------------------------------------
@@ -356,7 +356,9 @@ Model Number: TestDrive
     def test_parse_real_sample_day1(self):
         """Parse the bundled sample file (day 1)."""
         sample = os.path.join(
-            os.path.dirname(__file__), "samples", "smartctl_day1.txt"
+            os.path.dirname(os.path.dirname(__file__)),
+            "samples",
+            "smartctl_day1.txt",
         )
         if not os.path.exists(sample):
             pytest.skip("Sample file not present")
@@ -367,7 +369,9 @@ Model Number: TestDrive
     def test_parse_real_sample_day30(self):
         """Parse the bundled sample file (day 30)."""
         sample = os.path.join(
-            os.path.dirname(__file__), "samples", "smartctl_day30.txt"
+            os.path.dirname(os.path.dirname(__file__)),
+            "samples",
+            "smartctl_day30.txt",
         )
         if not os.path.exists(sample):
             pytest.skip("Sample file not present")

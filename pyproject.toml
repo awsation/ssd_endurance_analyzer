@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ssd-endurance-analyzer"
+version = "0.2.0"
+description = "Analyze SSD endurance and estimate lifetime from smartctl SMART data"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+ssd-analyzer = "ssd_endurance_analyzer.ssd_analyzer:main"
+ssd-analyzer-daemon = "ssd_endurance_analyzer.ssd_analyzer_daemon:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

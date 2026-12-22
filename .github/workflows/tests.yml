@@ -19,7 +19,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install pytest
+        run: pip install --no-build-isolation -e . && pip install pytest
 
       - name: Run tests
         run: pytest -v
