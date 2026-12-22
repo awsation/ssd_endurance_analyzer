@@ -79,12 +79,8 @@ def test_run_smartctl_file_not_found(mock_run, capsys):
 
 @patch("sys.argv", _DAEMON_ARGV)
 @patch("ssd_analyzer_daemon.run_smartctl", return_value="fake smart data")
-@patch("ssd_analyzer_daemon.SmartParser")
-@patch("ssd_analyzer_daemon.EnduranceCalculator")
-@patch("ssd_analyzer_daemon.format_analysis_report")
-def test_main_first_run(
-    _mock_format, _mock_calc, _mock_parser, _mock_run_smartctl, tmp_path
-):
+@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+def test_main_first_run(_mock_analyze, _mock_run_smartctl, tmp_path):
     """On first run (no state file), the daemon saves a baseline and exits 0."""
     with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
         args = MagicMock()
@@ -95,6 +91,7 @@ def test_main_first_run(
         args.capacity = 512
         args.state_dir = tmp_path / "state"
         args.log_dir = tmp_path / "log"
+        args.format = "text"
         mock_args.return_value = args
 
         with pytest.raises(SystemExit) as exc:
@@ -108,12 +105,8 @@ def test_main_first_run(
 
 @patch("sys.argv", _DAEMON_ARGV)
 @patch("ssd_analyzer_daemon.run_smartctl", return_value="new smart data")
-@patch("ssd_analyzer_daemon.SmartParser")
-@patch("ssd_analyzer_daemon.EnduranceCalculator")
-@patch("ssd_analyzer_daemon.format_analysis_report")
-def test_main_second_run(
-    mock_format, mock_calc, mock_parser, _mock_run_smartctl, tmp_path
-):
+@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+def test_main_second_run(mock_analyze, _mock_run_smartctl, tmp_path):
     """On second run, the daemon writes a report and updates the state file."""
     with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
         args = MagicMock()
@@ -124,6 +117,7 @@ def test_main_second_run(
         args.capacity = 512
         args.state_dir = tmp_path / "state"
         args.log_dir = tmp_path / "log"
+        args.format = "text"
         mock_args.return_value = args
 
         args.state_dir.mkdir()
@@ -131,19 +125,11 @@ def test_main_second_run(
         state_file = args.state_dir / "last_smart_snapshot.txt"
         state_file.write_text("old smart data")
 
-        parser_inst = mock_parser.return_value
-        snap1 = MagicMock()
-        snap1.data_units_written = 100
-        snap1.timestamp = None
-        snap2 = MagicMock()
-        snap2.data_units_written = 200
-        snap2.timestamp = None
-        snap2.capacity_bytes = 512 * 1024**3
-        parser_inst.parse_file.side_effect = [snap1, snap2]
-
-        calc_inst = mock_calc.return_value
-        calc_inst.calculate.return_value = MagicMock()
-        mock_format.return_value = "fake report"
+        result = MagicMock()
+        result.capacity_gb = 512.0
+        result.snapshot2.timestamp = None
+        result.report = "fake report"
+        mock_analyze.return_value = result
 
         main()
 
@@ -151,3 +137,38 @@ def test_main_second_run(
         assert len(reports) == 1
         assert reports[0].read_text() == "fake report"
         assert state_file.read_text() == "new smart data"
+
+
+@patch("sys.argv", _DAEMON_ARGV)
+@patch("ssd_analyzer_daemon.run_smartctl", return_value="new smart data")
+@patch("ssd_analyzer_daemon.analyze_snapshot_files")
+def test_main_second_run_json(mock_analyze, _mock_run_smartctl, tmp_path):
+    """When --format json is set, the daemon writes a .json report."""
+    with patch("ssd_analyzer_daemon.argparse.ArgumentParser.parse_args") as mock_args:
+        args = MagicMock()
+        args.device = "/dev/nvme0n1"
+        args.host_lba_size = None
+        args.flash_lba_size = None
+        args.rated_pe_cycles = 3000
+        args.capacity = None
+        args.state_dir = tmp_path / "state"
+        args.log_dir = tmp_path / "log"
+        args.format = "json"
+        mock_args.return_value = args
+
+        args.state_dir.mkdir()
+        args.log_dir.mkdir()
+        state_file = args.state_dir / "last_smart_snapshot.txt"
+        state_file.write_text("old smart data")
+
+        result = MagicMock()
+        result.capacity_gb = 500.0
+        result.snapshot2.timestamp = None
+        result.report = '{"ok": true}'
+        mock_analyze.return_value = result
+
+        main()
+
+        reports = list(args.log_dir.glob("report-*.json"))
+        assert len(reports) == 1
+        assert reports[0].read_text() == '{"ok": true}'

@@ -13,14 +13,7 @@ import sys
 import shutil
 from pathlib import Path
 
-from smart_parser import SmartParser
-from endurance_calculator import (
-    EnduranceCalculator,
-    BYTES_PER_GB,
-    NVME_HOST_LBA_SIZE_KB,
-    SATA_HOST_LBA_SIZE_KB,
-)
-from formatters import format_analysis_report
+from analyzer_core import AnalysisOptions, analyze_snapshot_files
 
 
 def run_smartctl(device: str) -> str:
@@ -51,7 +44,10 @@ def run_smartctl(device: str) -> str:
 
 def rotate_reports(log_dir: Path, keep_count: int = 2):
     """Keep only the latest `keep_count` report files, delete the rest."""
-    reports = list(log_dir.glob('report-*.txt'))
+    reports = [
+        p for p in log_dir.glob('report-*')
+        if p.suffix in ('.txt', '.json')
+    ]
     # Sort by modification time, oldest first
     reports.sort(key=lambda p: p.stat().st_mtime)
 
@@ -100,67 +96,11 @@ def _parse_args():
         default=Path('/var/log/ssd-analyzer'),
         help='Directory to store reports (default: /var/log/ssd-analyzer)'
     )
+    parser.add_argument(
+        '--format', choices=['text', 'json'], default='text',
+        help='Report output format (default: text)'
+    )
     return parser.parse_args()
-
-
-def _resolve_capacity(args, snapshot2):
-    """Resolve drive capacity in SI GB from CLI arg or auto-detect."""
-    if args.capacity:
-        return args.capacity
-    if snapshot2.capacity_bytes:
-        return snapshot2.capacity_bytes / BYTES_PER_GB
-    print(
-        "Error: Could not auto-detect capacity. Please specify --capacity",
-        file=sys.stderr
-    )
-    return None
-
-
-def _resolve_lba_sizes(args, snapshot2):
-    """Resolve host and flash LBA sizes in SI KB."""
-    host_lba = args.host_lba_size
-    if host_lba is None:
-        host_lba = (
-            NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme
-            else SATA_HOST_LBA_SIZE_KB
-        )
-    flash_lba = args.flash_lba_size
-    if flash_lba is None:
-        if isinstance(snapshot2.nand_writes_lba_size_kb, (int, float)):
-            flash_lba = float(snapshot2.nand_writes_lba_size_kb)
-        else:
-            flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
-    return host_lba, flash_lba
-
-
-def _generate_report(args, snapshot1, snapshot2, capacity_gb):
-    """Calculate metrics and return the formatted report string."""
-    host_lba_kb, flash_lba_kb = _resolve_lba_sizes(args, snapshot2)
-    calculator = EnduranceCalculator(
-        host_lba_size_kb=host_lba_kb,
-        flash_lba_size_kb=flash_lba_kb,
-        rated_pe_cycles=args.rated_pe_cycles,
-        capacity_gb=capacity_gb
-    )
-    print("Calculating endurance metrics...")
-    metrics = calculator.calculate(
-        snapshot1_data_units_written=snapshot1.data_units_written,
-        snapshot2_data_units_written=snapshot2.data_units_written,
-        snapshot1_timestamp=snapshot1.timestamp,
-        snapshot2_timestamp=snapshot2.timestamp,
-        snapshot1_nand_writes=snapshot1.nand_writes,
-        snapshot2_nand_writes=snapshot2.nand_writes,
-    )
-    print("Generating report...")
-    return format_analysis_report(
-        snapshot1=snapshot1,
-        snapshot2=snapshot2,
-        metrics=metrics,
-        host_lba_size_kb=host_lba_kb,
-        flash_lba_size_kb=flash_lba_kb,
-        rated_pe_cycles=args.rated_pe_cycles,
-        capacity_gb=capacity_gb
-    )
 
 
 def main():
@@ -184,33 +124,35 @@ def main():
         shutil.move(temp_snapshot_file, state_file)
         sys.exit(0)
 
-    print("Parsing SMART outputs...")
-    smart_parser = SmartParser()
+    print("Analyzing SMART snapshots...")
+    options = AnalysisOptions(
+        rated_pe_cycles=args.rated_pe_cycles,
+        host_lba_size_kb=args.host_lba_size,
+        flash_lba_size_kb=args.flash_lba_size,
+        capacity_gb=args.capacity,
+        output_format=args.format,
+    )
     try:
-        snapshot1 = smart_parser.parse_file(str(state_file))
-        snapshot2 = smart_parser.parse_file(str(temp_snapshot_file))
-        smart_parser.validate_snapshots(snapshot1, snapshot2)
+        result = analyze_snapshot_files(
+            str(state_file),
+            str(temp_snapshot_file),
+            options,
+        )
     except (ValueError, FileNotFoundError) as e:
         print(f"Error parsing/validating snapshots: {e}", file=sys.stderr)
         temp_snapshot_file.unlink(missing_ok=True)
         sys.exit(1)
 
-    capacity_gb = _resolve_capacity(args, snapshot2)
-    if capacity_gb is None:
-        temp_snapshot_file.unlink(missing_ok=True)
-        sys.exit(1)
-
-    print(f"Drive capacity: {capacity_gb:.2f} GB")
-
-    report = _generate_report(args, snapshot1, snapshot2, capacity_gb)
+    print(f"Drive capacity: {result.capacity_gb:.2f} GB")
 
     timestamp_str = (
-        snapshot2.timestamp or datetime.datetime.now()
+        result.snapshot2.timestamp or datetime.datetime.now()
     ).strftime('%Y%m%d_%H%M%S')
-    report_file = args.log_dir / f"report-{timestamp_str}.txt"
+    ext = 'json' if args.format == 'json' else 'txt'
+    report_file = args.log_dir / f"report-{timestamp_str}.{ext}"
 
     with open(report_file, 'w', encoding='utf-8') as f:
-        f.write(report)
+        f.write(result.report)
     print(f"Report saved to: {report_file}")
 
     print("Rotating reports...")

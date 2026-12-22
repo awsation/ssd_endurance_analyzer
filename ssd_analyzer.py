@@ -10,14 +10,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from smart_parser import SmartParser
-from endurance_calculator import (
-    EnduranceCalculator,
-    BYTES_PER_GB,
-    NVME_HOST_LBA_SIZE_KB,
-    SATA_HOST_LBA_SIZE_KB,
+from analyzer_core import (
+    AnalysisOptions,
+    analyze_snapshot_files,
+    resolve_capacity,
 )
-from formatters import format_analysis_report
 
 
 def parse_arguments():
@@ -103,39 +100,23 @@ smartctl output
         help='Output file path (prints to stdout if not specified)'
     )
 
+    parser.add_argument(
+        '--format',
+        choices=['text', 'json'],
+        default='text',
+        help='Report output format (default: text)'
+    )
+
     return parser.parse_args()
 
 
 def _determine_capacity(args, snapshot2):
     """Determine drive capacity in SI GB from args or auto-detect."""
-    if args.capacity:
-        return args.capacity
-    if snapshot2.capacity_bytes:
-        return snapshot2.capacity_bytes / BYTES_PER_GB
-
-    print(
-        "Error: Could not auto-detect capacity. "
-        "Please specify --capacity",
-        file=sys.stderr
-    )
-    sys.exit(1)
-
-
-def _determine_lba_sizes(args, snapshot2):
-    """Resolve host and flash LBA sizes in SI KB."""
-    host_lba = args.host_lba_size
-    if host_lba is None:
-        host_lba = (
-            NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme
-            else SATA_HOST_LBA_SIZE_KB
-        )
-    flash_lba = args.flash_lba_size
-    if flash_lba is None:
-        if isinstance(snapshot2.nand_writes_lba_size_kb, (int, float)):
-            flash_lba = float(snapshot2.nand_writes_lba_size_kb)
-        else:
-            flash_lba = NVME_HOST_LBA_SIZE_KB if snapshot2.is_nvme else 32.0
-    return host_lba, flash_lba
+    try:
+        return resolve_capacity(args.capacity, snapshot2)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 def main():
@@ -143,67 +124,37 @@ def main():
     args = parse_arguments()
 
     try:
-        # Parse smartctl outputs
-        print("Parsing smartctl outputs...", file=sys.stderr)
-        parser = SmartParser()
-
-        snapshot1 = parser.parse_file(str(args.snapshot1))
-        snapshot2 = parser.parse_file(str(args.snapshot2))
-
-        # Validate snapshots
-        parser.validate_snapshots(snapshot1, snapshot2)
-
-        # Determine capacity and LBA sizes
-        capacity_gb = _determine_capacity(args, snapshot2)
-        host_lba_kb, flash_lba_kb = _determine_lba_sizes(args, snapshot2)
+        print("Analyzing smartctl snapshots...", file=sys.stderr)
+        options = AnalysisOptions(
+            rated_pe_cycles=args.rated_pe_cycles,
+            host_lba_size_kb=args.host_lba_size,
+            flash_lba_size_kb=args.flash_lba_size,
+            capacity_gb=args.capacity,
+            output_format=args.format,
+        )
+        result = analyze_snapshot_files(
+            str(args.snapshot1),
+            str(args.snapshot2),
+            options,
+        )
         print(
-            f"Drive capacity: {capacity_gb:.2f} GB",
+            f"Drive capacity: {result.capacity_gb:.2f} GB",
             file=sys.stderr
-        )
-
-        # Create calculator
-        calculator = EnduranceCalculator(
-            host_lba_size_kb=host_lba_kb,
-            flash_lba_size_kb=flash_lba_kb,
-            rated_pe_cycles=args.rated_pe_cycles,
-            capacity_gb=capacity_gb
-        )
-
-        # Calculate metrics
-        print(
-            "Calculating endurance metrics...", file=sys.stderr
-        )
-        metrics = calculator.calculate(
-            snapshot1_data_units_written=snapshot1.data_units_written,
-            snapshot2_data_units_written=snapshot2.data_units_written,
-            snapshot1_timestamp=snapshot1.timestamp,
-            snapshot2_timestamp=snapshot2.timestamp,
-            snapshot1_nand_writes=snapshot1.nand_writes,
-            snapshot2_nand_writes=snapshot2.nand_writes,
-        )
-
-        # Generate report
-        print("Generating report...", file=sys.stderr)
-        report = format_analysis_report(
-            snapshot1=snapshot1,
-            snapshot2=snapshot2,
-            metrics=metrics,
-            host_lba_size_kb=host_lba_kb,
-            flash_lba_size_kb=flash_lba_kb,
-            rated_pe_cycles=args.rated_pe_cycles,
-            capacity_gb=capacity_gb
         )
 
         # Output report
         if args.output:
             with open(args.output, 'w', encoding='utf-8') as f:
-                f.write(report)
+                f.write(result.report)
             print(
                 f"\nReport saved to: {args.output}",
                 file=sys.stderr
             )
         else:
-            print("\n" + report)
+            if args.format == 'json':
+                print(result.report)
+            else:
+                print("\n" + result.report)
 
         print("\nAnalysis complete!", file=sys.stderr)
 
