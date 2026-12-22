@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the ssd_analyzer CLI module."""
 
+import json
 import os
 import sys
 import tempfile
@@ -207,3 +208,20 @@ class TestMainIntegration:
         captured = capsys.readouterr()
         assert "SSD ENDURANCE ANALYSIS REPORT" in captured.out
         assert "512.0 KB per count" in captured.out
+
+    def test_main_json_format(self, monkeypatch, capsys, sample_files_exist):
+        """main() outputs valid JSON when --format json is specified."""
+        f1, f2 = sample_files_exist
+        monkeypatch.setattr(sys, 'argv', [
+            'ssd_analyzer.py',
+            '--snapshot1', f1,
+            '--snapshot2', f2,
+            '--rated-pe-cycles', '3000',
+            '--format', 'json',
+        ])
+        main()
+        captured = capsys.readouterr()
+        data = json.loads(captured.out)
+        assert data["drive"]["type"] == "NVMe"
+        assert data["parameters"]["host_lba_size_kb"] == 512.0
+        assert data["metrics"]["time_delta_days"] > 0

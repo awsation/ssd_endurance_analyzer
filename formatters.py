@@ -5,6 +5,7 @@ Output Formatting Module
 Formats analysis results into ASCII tables and detailed reports.
 """
 
+import json
 from typing import List
 from datetime import datetime
 from smart_parser import SmartData
@@ -361,3 +362,72 @@ def _add_footer(lines: List[str]) -> None:
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     lines.append(f"Report generated: {now_str}")
     lines.append("=" * 80)
+
+
+def format_json_report(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    snapshot1: SmartData,
+    snapshot2: SmartData,
+    metrics: EnduranceMetrics,
+    host_lba_size_kb: float,
+    flash_lba_size_kb: float,
+    rated_pe_cycles: int,
+    capacity_gb: float,
+) -> str:
+    """Format analysis results as a structured JSON string."""
+    payload = {
+        "drive": {
+            "model": snapshot2.model,
+            "serial": snapshot2.serial,
+            "capacity_bytes": snapshot2.capacity_bytes,
+            "capacity_gb": capacity_gb,
+            "type": "NVMe" if snapshot2.is_nvme else "SATA",
+        },
+        "parameters": {
+            "host_lba_size_kb": host_lba_size_kb,
+            "flash_lba_size_kb": flash_lba_size_kb,
+            "rated_pe_cycles": rated_pe_cycles,
+            "capacity_gb": capacity_gb,
+        },
+        "snapshots": {
+            "snapshot1": {
+                "timestamp": (
+                    snapshot1.timestamp.isoformat()
+                    if snapshot1.timestamp else None
+                ),
+                "data_units_written": snapshot1.data_units_written,
+                "nand_writes": snapshot1.nand_writes,
+                "power_on_hours": snapshot1.power_on_hours,
+                "percentage_used": snapshot1.percentage_used,
+            },
+            "snapshot2": {
+                "timestamp": (
+                    snapshot2.timestamp.isoformat()
+                    if snapshot2.timestamp else None
+                ),
+                "data_units_written": snapshot2.data_units_written,
+                "nand_writes": snapshot2.nand_writes,
+                "power_on_hours": snapshot2.power_on_hours,
+                "percentage_used": snapshot2.percentage_used,
+            },
+        },
+        "metrics": {
+            "time_delta_days": metrics.time_delta_days,
+            "host_writes_delta_bytes": metrics.host_writes_delta,
+            "flash_writes_delta_bytes": metrics.flash_writes_delta,
+            "waf": metrics.waf,
+            "total_host_writes_tb": metrics.total_host_writes_tb,
+            "total_flash_writes_tb": metrics.total_flash_writes_tb,
+            "dwpd": metrics.dwpd,
+            "daily_write_rate_gb": metrics.daily_write_rate_gb,
+            "pe_cycles_consumed": metrics.pe_cycles_consumed,
+            "wear_percentage": metrics.wear_percentage,
+            "estimated_remaining_days": metrics.estimated_remaining_days,
+            "estimated_remaining_years": metrics.estimated_remaining_years,
+        },
+        "status": {
+            "wear": _get_wear_status(metrics.wear_percentage),
+            "health": _get_life_status(metrics.estimated_remaining_years),
+        },
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    return json.dumps(payload, indent=2)

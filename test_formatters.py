@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Tests for the formatters module."""
 
+import json
 from datetime import datetime
 
 from smart_parser import SmartData
 from endurance_calculator import EnduranceMetrics
-from formatters import format_bytes, create_ascii_table, format_analysis_report
+from formatters import (
+    format_bytes,
+    create_ascii_table,
+    format_analysis_report,
+    format_json_report,
+)
 
 
 # ===========================================================================
@@ -348,3 +354,40 @@ class TestFormatAnalysisReport:
         )
         assert "Critical" in report
         assert "Replace Soon" in report
+
+
+class TestFormatJsonReport:
+    """Tests for format_json_report()."""
+
+    def test_valid_json_structure(self):
+        """format_json_report produces valid JSON with expected keys."""
+        s1, s2, m = _build_test_data()
+        output = format_json_report(
+            s1, s2, m,
+            host_lba_size_kb=512.0,
+            flash_lba_size_kb=512.0,
+            rated_pe_cycles=3000,
+            capacity_gb=500.0,
+        )
+        data = json.loads(output)
+        assert data["drive"]["model"] == "Samsung SSD 970 EVO Plus 500GB"
+        assert data["drive"]["type"] == "NVMe"
+        assert data["parameters"]["rated_pe_cycles"] == 3000
+        assert data["metrics"]["waf"] == 1.0
+        assert data["status"]["wear"] == "Good"
+        assert data["status"]["health"] == "Excellent"
+
+    def test_json_snapshot_fields(self):
+        """format_json_report includes snapshot timestamps and counters."""
+        s1, s2, m = _build_test_data()
+        output = format_json_report(
+            s1, s2, m,
+            host_lba_size_kb=512.0,
+            flash_lba_size_kb=512.0,
+            rated_pe_cycles=3000,
+            capacity_gb=500.0,
+        )
+        data = json.loads(output)
+        assert data["snapshots"]["snapshot1"]["data_units_written"] == 50_000_000
+        assert data["snapshots"]["snapshot2"]["data_units_written"] == 52_500_000
+        assert data["snapshots"]["snapshot1"]["timestamp"] is not None
