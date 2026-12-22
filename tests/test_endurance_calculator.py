@@ -6,7 +6,10 @@ from datetime import datetime
 
 import pytest
 
-from endurance_calculator import EnduranceMetrics, EnduranceCalculator
+from ssd_endurance_analyzer.endurance_calculator import (
+    EnduranceMetrics,
+    EnduranceCalculator,
+)
 
 
 # ===========================================================================

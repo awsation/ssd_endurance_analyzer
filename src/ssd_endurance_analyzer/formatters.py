@@ -8,8 +8,8 @@ Formats analysis results into ASCII tables and detailed reports.
 import json
 from typing import List
 from datetime import datetime
-from smart_parser import SmartData
-from endurance_calculator import EnduranceMetrics
+from ssd_endurance_analyzer.smart_parser import SmartData
+from ssd_endurance_analyzer.endurance_calculator import EnduranceMetrics
 
 
 def format_bytes(bytes_value: float, precision: int = 2) -> str:

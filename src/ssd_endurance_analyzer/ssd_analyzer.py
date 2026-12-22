@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from analyzer_core import (
+from ssd_endurance_analyzer.analyzer_core import (
     AnalysisOptions,
     analyze_snapshot_files,
     resolve_capacity,

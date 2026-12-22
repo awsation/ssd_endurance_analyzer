@@ -20,6 +20,7 @@ jobs:
 
       - name: Install dependencies
         run: |
+          pip install --no-build-isolation -e .
           pip install pylint pytest
 
       - name: Run pylint

@@ -1,3 +1,6 @@
+[MAIN]
+init-hook='import sys; sys.path.insert(0, "src")'
+
 [SIMILARITIES]
 # Minimum lines number of a similarity.
 min-similarity-lines=10

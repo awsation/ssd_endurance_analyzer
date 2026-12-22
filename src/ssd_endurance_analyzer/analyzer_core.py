@@ -9,15 +9,18 @@ and report rendering used by both the CLI and daemon entry points.
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-from smart_parser import SmartData, SmartParser
-from endurance_calculator import (
+from ssd_endurance_analyzer.smart_parser import SmartData, SmartParser
+from ssd_endurance_analyzer.endurance_calculator import (
     BYTES_PER_GB,
     NVME_HOST_LBA_SIZE_KB,
     SATA_HOST_LBA_SIZE_KB,
     EnduranceCalculator,
     EnduranceMetrics,
 )
-from formatters import format_analysis_report, format_json_report
+from ssd_endurance_analyzer.formatters import (
+    format_analysis_report,
+    format_json_report,
+)
 
 
 @dataclass

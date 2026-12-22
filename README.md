@@ -1,5 +1,9 @@
 # SSD Endurance Analyzer
 
+[![Tests](https://github.com/awsation/ssd_endurance_analyzer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/awsation/ssd_endurance_analyzer/actions/workflows/tests.yml)
+
+[![Pylint](https://github.com/awsation/ssd_endurance_analyzer/actions/workflows/pylint.yml/badge.svg?branch=main)](https://github.com/awsation/ssd_endurance_analyzer/actions/workflows/pylint.yml)
+
 A Python CLI tool that analyzes SSD endurance and estimates lifetime using S.M.A.R.T data from `smartctl` output.
 
 ## Features
@@ -13,14 +17,12 @@ A Python CLI tool that analyzes SSD endurance and estimates lifetime using S.M.A
 
 ## Installation
 
-No external dependencies required - uses Python 3.6+ standard library only.
+No external runtime dependencies required - uses Python 3.9+ standard library only.
 
 ```bash
-# Clone or download the repository
+# Clone the repository and install the package + CLI entry points
 cd ssd-endurance-analyzer
-
-# Make the script executable (optional)
-chmod +x ssd_analyzer.py
+pip install -e .
 ```
 
 ## Usage
@@ -28,25 +30,24 @@ chmod +x ssd_analyzer.py
 ### Basic Usage
 
 ```bash
-python3 ssd_analyzer.py \
-  --snapshot1 smartctl_day1.txt \
-  --snapshot2 smartctl_day30.txt \
-  --host-lba-size 0.5 \
-  --flash-lba-size 32 \
-  --rated-pe-cycles 3000 \
-  --capacity 512
+ssd-analyzer \
+  --snapshot1 samples/smartctl_day1.txt \
+  --snapshot2 samples/smartctl_day30.txt \
+  --rated-pe-cycles 3000
 ```
+
+Add `--format json` for machine-readable JSON output.
 
 ### Capturing smartctl Output
 
 To create snapshot files:
 
 ```bash
-# First snapshot
-sudo smartctl -a /dev/nvme0 > smartctl_$(date +%Y%m%d).txt
+# First snapshot (JSON recommended, plain text also supported)
+sudo smartctl -j -a /dev/nvme0 > smartctl_$(date +%Y%m%d).json
 
 # Wait some time (days/weeks), then capture second snapshot
-sudo smartctl -a /dev/nvme0 > smartctl_$(date +%Y%m%d).txt
+sudo smartctl -j -a /dev/nvme0 > smartctl_$(date +%Y%m%d).json
 ```
 
 ### Parameters Explained
@@ -55,12 +56,6 @@ sudo smartctl -a /dev/nvme0 > smartctl_$(date +%Y%m%d).txt
 
 - `--snapshot1`: First smartctl output file (earlier timestamp)
 - `--snapshot2`: Second smartctl output file (later timestamp)
-- `--host-lba-size`: **Host LBA size in KB per data unit count**
-  - Example: `0.5` means each "Data Units Written" count = 0.5 KB
-  - Find this in your SSD specifications or calculate from smartctl output
-- `--flash-lba-size`: **Flash LBA size in KB per write unit count**
-  - Example: `32` means each flash write unit = 32 KB
-  - Typically larger than host LBA size due to write amplification
 - `--rated-pe-cycles`: Manufacturer rated P/E cycles
   - TLC NAND: typically 3000
   - MLC NAND: typically 10000
@@ -68,8 +63,11 @@ sudo smartctl -a /dev/nvme0 > smartctl_$(date +%Y%m%d).txt
 
 #### Optional Parameters
 
-- `--capacity`: Drive capacity in GB (auto-detected from smartctl if not specified)
+- `--host-lba-size`: Host LBA size in SI KB per data unit count (defaults to `512.0` for NVMe = 512,000 B, `0.512` for SATA = 512 B)
+- `--flash-lba-size`: Flash LBA size in SI KB per write unit count (auto-detected for `1GiB`/`32MiB` vendor attributes, otherwise defaults to `512.0` for NVMe, `32.0` for SATA)
+- `--capacity`: Drive capacity in SI GB (auto-detected from smartctl if not specified)
 - `--output`: Save report to file instead of printing to stdout
+- `--format`: Output format (`text` or `json`, default: `text`)
 
 ### Example Output
 
