@@ -348,13 +348,21 @@ def _parse_sata_fields(content: str, data: SmartData) -> None:
     if power_on_match:
         data.power_on_hours = int(power_on_match.group(1))
 
-    nand_pattern = (
-        r'^\s*(\d+)\s+(\S*(?:NAND_Writes|Flash_Writes)\S*|NAND_Writes_1GiB)'
-        r'\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(\d+)'
-    )
-    nand_match = re.search(nand_pattern, content, re.MULTILINE | re.IGNORECASE)
-    if nand_match:
-        attr_id = int(nand_match.group(1))
-        attr_name = nand_match.group(2)
-        data.nand_writes = int(nand_match.group(3))
-        data.nand_writes_lba_size_kb = _infer_nand_unit_kb(attr_id, attr_name)
+    for line in content.splitlines():
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        try:
+            attr_id = int(fields[0])
+        except ValueError:
+            continue
+
+        attr_name = fields[1]
+        if not _is_nand_write_attr(attr_id, attr_name):
+            continue
+
+        raw_value = fields[-1].replace(',', '')
+        if raw_value.isdigit():
+            data.nand_writes = int(raw_value)
+            data.nand_writes_lba_size_kb = _infer_nand_unit_kb(
+                attr_id, attr_name)
