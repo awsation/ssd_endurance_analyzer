@@ -17,11 +17,12 @@ A Python CLI tool that analyzes SSD endurance and estimates lifetime using S.M.A
 
 ## Installation
 
-No external runtime dependencies required - uses Python 3.9+ standard library only.
+No Python package dependencies are required; the package uses the Python 3.9+ standard library.
+The `smartctl` executable is required at runtime and must be installed separately.
 
 ```bash
 # Clone the repository and install the package + CLI entry points
-cd ssd-endurance-analyzer
+cd ssd_endurance_analyzer
 pip install -e .
 ```
 
@@ -70,6 +71,8 @@ sudo smartctl -j -a /dev/nvme0 > smartctl_$(date +%Y%m%d).json
 - `--format`: Output format (`text` or `json`, default: `text`)
 
 ### Example Output
+
+The following is illustrative output; values shown do not represent a measurement or validation of a specific Samsung 970 EVO Plus 500 GB drive.
 
 ```
 ================================================================================
@@ -126,19 +129,22 @@ WEAR AND LIFETIME ANALYSIS
 
 ## Running as a Background Daemon
 
-The SSD Endurance Analyzer includes a background daemon service (`ssd_analyzer_daemon.py`) designed to run automatically via systemd. It captures weekly snapshots, calculates wear, and maintains the last two reports.
+The SSD Endurance Analyzer includes a background daemon service designed to run automatically via systemd. It captures weekly snapshots, calculates wear, and maintains the last two reports.
 
 ### Installation Instructions
 
-1. **Install the Executable Script**
-   Copy the python daemon script to a global bin directory:
+1. **Install the Package**
+   Install the package so the `ssd-analyzer-daemon` entry point is available:
    ```bash
-   sudo cp ssd_analyzer_daemon.py /usr/local/bin/
-   sudo chmod +x /usr/local/bin/ssd_analyzer_daemon.py
+   pip install .
    ```
+   For an editable development installation, use `pip install -e .` instead.
 
 2. **Configure the Service File**
-   Modify the `systemd/ssd-endurance-analyzer.service` file to accurately match your SSD parameters (device, host-lba-size, etc.).
+   Modify `systemd/ssd-endurance-analyzer.service` to match your system:
+   - Replace `/dev/nvme0n1` with the actual block device.
+   - Replace `3000` with the manufacturer's rated P/E cycle count for your SSD.
+   - Add `--host-lba-size` and `--flash-lba-size` only when you need to override detected values.
 
 3. **Install the Systemd Unit Files**
    Copy the service and timer files to the systemd directory:
@@ -171,7 +177,19 @@ How many times the entire drive capacity is written per day on average.
 Program/Erase cycles - the number of times flash cells have been written and erased.
 
 ### Life Expectancy
-Estimated remaining lifetime based on current write rate and remaining P/E budget.
+Estimated remaining lifetime based on the write rate observed between the two snapshots and the remaining rated P/E budget.
+
+This estimate is a model extrapolation, not a guarantee. Workload, temperature, controller behavior,
+over-provisioning, and NAND write amplification can change actual remaining life.
+
+### Assumptions and Limitations
+
+- When NAND or flash-write counters are unavailable, the analyzer uses WAF `1.0` rather than a measured
+  write-amplification factor.
+- When no write activity is observed in the snapshot interval, the lifetime result cannot be projected from
+  that interval.
+- The lifetime estimate assumes the observed daily write rate and WAF remain constant.
+- The manufacturer-rated P/E cycle count is drive-specific and must be supplied accurately.
 
 ## Determining LBA Sizes
 
