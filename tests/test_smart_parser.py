@@ -307,6 +307,32 @@ class TestSmartParserSATA:
         finally:
             os.unlink(path)
 
+    @pytest.mark.parametrize(
+        ("attribute_name", "attr_id", "expected_unit"),
+        [
+            ("NAND_Writes", 248, None),
+            ("Vendor_Flash_Writes", 250, None),
+            ("NAND_Writes_1GiB", 249, pytest.approx((1024 ** 3) / 1000.0)),
+        ],
+    )
+    def test_sata_nand_writes(
+        self, attribute_name, attr_id, expected_unit
+    ):
+        """NAND and flash write attributes are parsed without regex backtracking."""
+        content = f"""\
+Device Model: Samsung SSD
+Serial Number: SN123
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE
+241 Total_LBAs_Written      0x0032   100   100   000 Old_age Always - 97656250
+{attr_id} {attribute_name} 0x0032 100 100 000 Old_age Always - 1,500
+"""
+        data = SmartParser.parse_text(content)
+        assert data.nand_writes == 1500
+        if expected_unit is None:
+            assert data.nand_writes_lba_size_kb is expected_unit
+        else:
+            assert data.nand_writes_lba_size_kb == expected_unit
+
 
 # ===========================================================================
 # Error / edge case tests
